@@ -1,23 +1,94 @@
 import flet as ft
 
+# アプリの配色設定
+BACKGROUND = ft.Colors.BLUE_GREY_50
+COLOR_SCHEME = ft.Colors.TEAL
+FONT_COLOR = ft.Colors.BLACK_87
+BORDER_COLOR = ft.Colors.GREY_300
+HEADER_BG = ft.Colors.WHITE
+SURFACE = ft.Colors.WHITE
 
-def main(page: ft.Page):
-    counter = ft.Text("0", size=50, data=0)
+def main(page: ft.Page): 
+    page.title = "週間天気予報"
+    page.window.width = 1240
+    page.window.height = 760
+    page.window.min_width = 840
+    page.window.min_height = 540
+    page.padding = 0
+    page.bgcolor = BACKGROUND
+    page.theme = ft.Theme(color_scheme_seed=COLOR_SCHEME, use_material3=True)
 
-    def increment_click(e: ft.Event[ft.FloatingActionButton]):
-        counter.data += 1
-        counter.value = str(counter.data)
 
-    page.floating_action_button = ft.FloatingActionButton(
-        icon=ft.Icons.ADD, key="increment", on_click=increment_click
+    header = ft.Container(
+        bgcolor=HEADER_BG,
+        padding=ft.Padding.symmetric(vertical=12, horizontal=24),
+        border=ft.Border.only(bottom=ft.BorderSide(1, BORDER_COLOR)),
+        content=ft.Row(
+            [
+                ft.Container(
+                    ft.Icon(ft.CupertinoIcons.SUN_HAZE_FILL, size=24),
+                    padding=8,
+                    border_radius=8,
+                    bgcolor=COLOR_SCHEME,
+                ),
+                ft.Container(
+                    ft.Text("週間天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD, expand=True),
+                    ),
+            ]
+        )
+
     )
+
+    sidebar = ft.Container(
+        ft.Column(
+            [
+                ft.Container(ft.Text("地域を選択", size=18, color=FONT_COLOR, weight=ft.FontWeight.BOLD)),
+                ft.Dropdown(
+                    label="地方",
+                    value="hogehoge",
+                    dense=True,
+                    text_size=12,
+                )
+            ]
+        ),
+        padding=16,
+        bgcolor=SURFACE,
+        border=ft.Border.all(1, BORDER_COLOR),
+        border_radius=8,
+    )
+
+    main_section = ft.Container(
+        ft.Column([]),
+        padding=16,
+    )
+
+    content = ft.ResponsiveRow(
+        [
+            ft.Container(sidebar, col={"xs": 12, "md": 4, "lg": 2}),
+            ft.Container(main_section, col={"xs": 12, "md": 8, "lg": 9}),
+        ],
+        spacing=18,
+        run_spacing=16,
+        vertical_alignment=ft.CrossAxisAlignment.START,
+    )
+
+
+
     page.add(
-        ft.SafeArea(
+        ft.Column(
+            [
+                header,
+                ft.Container(
+                    ft.Column(
+                        [content],
+                        scroll=ft.ScrollMode.AUTO
+                    ),
+                    expand=True,
+                    padding=ft.Padding.all(18),
+                )
+            ],
             expand=True,
-            content=ft.Container(
-                content=counter,
-                alignment=ft.Alignment.CENTER,
-            ),
+            spacing=0,
         )
     )
 
