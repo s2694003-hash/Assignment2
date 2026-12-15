@@ -32,7 +32,14 @@ with open(Path(__file__).parent / "assets" / "weather_codes.json", encoding="utf
 
 WEEKDAYS = "月火水木金土日"
 
-def build_day_card(day, weather_code, temp_min, temp_max, pop):
+# 週間予報の信頼度（気象庁の説明）
+RELIABILITY_TEXT = {
+    "A": "A（確度が高い）",
+    "B": "B（確度がやや高い）",
+    "C": "C（確度がやや低い）",
+}
+
+def build_day_card(day, weather_code, temp_min, temp_max, pop, reliability):
     """1日分の予報を Card にする"""
     date = datetime.fromisoformat(day)
     info = WEATHER_CODES.get(weather_code)
@@ -66,6 +73,11 @@ def build_day_card(day, weather_code, temp_min, temp_max, pop):
             padding=12,
         ),
         col={"xs": 6, "sm": 4, "lg": 3},  # 画面幅で1行に並ぶ枚数が変わる
+        # マウスを乗せると説明が出る（近い日は信頼度が発表されないので --）
+        tooltip=(
+            f"信頼度：{RELIABILITY_TEXT.get(reliability, '--')}\n"
+            "降水確率：1mm以上の雨か雪が降る確率"
+        ),
     )
 
 def build_week_cards(forecast):
@@ -83,6 +95,7 @@ def build_week_cards(forecast):
                 temps["tempsMin"][i],
                 temps["tempsMax"][i],
                 weather["pops"][i],
+                weather["reliabilities"][i],
             )
         )
     return ft.ResponsiveRow(cards, spacing=12, run_spacing=12)
@@ -144,25 +157,54 @@ def main(page: ft.Page):
     selected = {"tile": None}  # いま選ばれている ListTile
 
     def reload_forecast(e):
-        """再読み込みボタンが押されたとき：同じ府県の予報を取り直す"""
+        """メニューの「再読み込み」が押されたとき：同じ府県の予報を取り直す"""
+        if selected["tile"] is None:  # まだ地域を選んでいないときは何もしない
+            return
         show_forecast()
 
-    reload_button = ft.Button("再読み込み", icon=ft.Icons.REFRESH, on_click=reload_forecast)
+    # reload_button = ft.Button("再読み込み", icon=ft.Icons.REFRESH, on_click=reload_forecast)
+
+    def show_error(message):
+        """画面の下に SnackBar でエラーを知らせる"""
+        page.show_dialog(ft.SnackBar(ft.Text(message)))
 
     def show_forecast():
         """選ばれている府県の予報を取得して、メイン領域に表示する"""
         tile = selected["tile"]
         office_code = tile.data
         office_name = tile.title.value
+
+        # 取得が終わるまで、読み込み中の表示を出しておく
+        forecast_view.controls = [
+            ft.Row(
+                [
+                    ft.ProgressRing(width=24, height=24),
+                    ft.Text(f"{office_name}の予報を読み込み中…", color=FONT_COLOR),
+                ]
+            )
+        ]
+        page.update()
+
         forecast = fetch_json(FORECAST_URL.format(office_code))
 
         if forecast is None:
             forecast_view.controls = [
                 ft.Text(f"{office_name}の予報を取得できませんでした", color=ft.Colors.RED),
-                reload_button,
             ]
+            show_error(f"{office_name}の予報を取得できませんでした")
+
         else:
             report_time = datetime.fromisoformat(forecast[0]["reportDatetime"])
+
+            # タブで切り替える中身（0：週間予報、1：3日間の詳細）
+            panels = [build_week_cards(forecast), build_detail(forecast)]
+            tab_panel = ft.Container(panels[0], padding=ft.Padding.only(top=12))
+
+            def switch_tab(e):
+                """タブが押されたとき：下に出す中身を入れ替える"""
+                tab_panel.content = panels[int(e.data)]
+                page.update()
+
             forecast_view.controls = [
                 ft.Text(f"{office_name}の天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD),
                 ft.Text(
@@ -170,10 +212,18 @@ def main(page: ft.Page):
                     size=12,
                     color=ft.Colors.GREY_700,
                 ),
-                reload_button,
-                build_week_cards(forecast),
-                ft.Divider(),
-                build_detail(forecast),
+                ft.Tabs(
+                    length=2,
+                    selected_index=0,
+                    on_change=switch_tab,
+                    content=ft.TabBar(
+                        tabs=[
+                            ft.Tab(label="週間予報", icon=ft.Icons.CALENDAR_MONTH),
+                            ft.Tab(label="今日から3日間の詳細", icon=ft.Icons.ARTICLE),
+                        ],
+                    ),
+                ),
+                tab_panel,
             ]
         page.update()
 
@@ -197,26 +247,48 @@ def main(page: ft.Page):
         print(f"地方：{len(area_data['centers'])}件、府県：{len(area_data['offices'])}件")
         region_list = build_region_list(area_data, select_office)
 
-
-    header = ft.Container(
+    # ヘッダー（AppBar）：右上のメニューに「再読み込み」
+    page.appbar = ft.AppBar(
+        leading=ft.Container(
+            ft.Icon(ft.CupertinoIcons.SUN_HAZE_FILL, size=24),
+            padding=8,
+            margin=8,
+            border_radius=8,
+            bgcolor=COLOR_SCHEME,
+        ),
+        title=ft.Text("週間天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD),
         bgcolor=HEADER_BG,
-        padding=ft.Padding.symmetric(vertical=12, horizontal=24),
-        border=ft.Border.only(bottom=ft.BorderSide(1, BORDER_COLOR)),
-        content=ft.Row(
-            [
-                ft.Container(
-                    ft.Icon(ft.CupertinoIcons.SUN_HAZE_FILL, size=24),
-                    padding=8,
-                    border_radius=8,
-                    bgcolor=COLOR_SCHEME,
-                ),
-                ft.Container(
-                    ft.Text("週間天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD, expand=True),
+        actions=[
+            ft.PopupMenuButton(
+                items=[
+                    ft.PopupMenuItem(
+                        content="再読み込み",
+                        icon=ft.Icons.REFRESH,
+                        on_click=reload_forecast,
                     ),
-            ]
-        )
-
+                ],
+            ),
+        ],
     )
+    # header = ft.Container(
+    #     bgcolor=HEADER_BG,
+    #     padding=ft.Padding.symmetric(vertical=12, horizontal=24),
+    #     border=ft.Border.only(bottom=ft.BorderSide(1, BORDER_COLOR)),
+    #     content=ft.Row(
+    #         [
+    #             ft.Container(
+    #                 ft.Icon(ft.CupertinoIcons.SUN_HAZE_FILL, size=24),
+    #                 padding=8,
+    #                 border_radius=8,
+    #                 bgcolor=COLOR_SCHEME,
+    #             ),
+    #             ft.Container(
+    #                 ft.Text("週間天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD, expand=True),
+    #                 ),
+    #         ]
+    #     )
+
+    # )
 
     sidebar = ft.Container(
         ft.Column(
@@ -257,7 +329,7 @@ def main(page: ft.Page):
     page.add(
         ft.Column(
             [
-                header,
+                # header,
                 ft.Container(
                     ft.Column(
                         [content],
@@ -271,6 +343,8 @@ def main(page: ft.Page):
             spacing=0,
         )
     )
+    if area_data is None:
+        show_error("地域リストを取得できませんでした。通信状態を確認して、アプリを起動し直してください。")
 
 
 if __name__ == "__main__":
