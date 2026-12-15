@@ -87,6 +87,20 @@ def build_week_cards(forecast):
         )
     return ft.ResponsiveRow(cards, spacing=12, run_spacing=12)
 
+def build_detail(forecast):
+    """3日間の予報（forecast[0]）から、天気の文章・風・波を日ごとに並べる"""
+    series = forecast[0]["timeSeries"][0]
+    area = series["areas"][0]
+    rows = [ft.Text(f"今日から3日間の詳細（{area['area']['name']}）", size=16, color=FONT_COLOR, weight=ft.FontWeight.BOLD)]
+    for i, day in enumerate(series["timeDefines"]):
+        date = datetime.fromisoformat(day)
+        rows.append(ft.Text(f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）", size=14, color=FONT_COLOR, weight=ft.FontWeight.BOLD))
+        rows.append(ft.Text(f"天気：{area['weathers'][i]}", size=13, color=ft.Colors.GREY_700 ))
+        rows.append(ft.Text(f"風：{area['winds'][i]}", size=13, color=ft.Colors.GREY_700))
+        if "waves" in area:  # 海のない県には波の予報がない
+            rows.append(ft.Text(f"波：{area['waves'][i]}", size=13, color=ft.Colors.GREY_700))
+    return ft.Column(rows, spacing=4)
+
 def build_region_list(area_data, on_selsect):# eへ
     """地方ごとの ExpansionTile の中に、府県の ListTile を並べる"""
     region_tiles = []
@@ -129,21 +143,23 @@ def main(page: ft.Page):
     )
     selected = {"tile": None}  # いま選ばれている ListTile
 
-    def select_office(e):# on_click 
-        """府県の ListTile が押されたとき：強調して、その府県の予報を取得する"""
-        tile = e.control
-        if selected["tile"] is not None:
-            selected["tile"].selected = False
-        tile.selected = True
-        selected["tile"] = tile
+    def reload_forecast(e):
+        """再読み込みボタンが押されたとき：同じ府県の予報を取り直す"""
+        show_forecast()
 
+    reload_button = ft.Button("再読み込み", icon=ft.Icons.REFRESH, on_click=reload_forecast)
+
+    def show_forecast():
+        """選ばれている府県の予報を取得して、メイン領域に表示する"""
+        tile = selected["tile"]
         office_code = tile.data
         office_name = tile.title.value
         forecast = fetch_json(FORECAST_URL.format(office_code))
 
         if forecast is None:
             forecast_view.controls = [
-                ft.Text(f"{office_name}の予報を取得できませんでした", color=ft.Colors.RED)
+                ft.Text(f"{office_name}の予報を取得できませんでした", color=ft.Colors.RED),
+                reload_button,
             ]
         else:
             report_time = datetime.fromisoformat(forecast[0]["reportDatetime"])
@@ -154,10 +170,23 @@ def main(page: ft.Page):
                     size=12,
                     color=ft.Colors.GREY_700,
                 ),
+                reload_button,
                 build_week_cards(forecast),
+                ft.Divider(),
+                build_detail(forecast),
             ]
         page.update()
 
+    def select_office(e):# on_click 
+        """府県の ListTile が押されたとき：強調して、その府県の予報を表示する"""
+        tile = e.control
+        if selected["tile"] is not None:
+            selected["tile"].selected = False
+        tile.selected = True
+        selected["tile"] = tile
+        show_forecast()
+
+        
     # 地域リストを取得（centers：地方、offices：府県）
     area_data = fetch_json(AREA_URL)
     if area_data is None:
