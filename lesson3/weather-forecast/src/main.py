@@ -5,6 +5,8 @@ from pathlib import Path
 import flet as ft
 import requests
 
+# ===== 設定（URL・色・対応表） =====
+
 # 気象庁API
 AREA_URL = "https://www.jma.go.jp/bosai/common/const/area.json"
 FORECAST_URL = "https://www.jma.go.jp/bosai/forecast/data/forecast/{}.json"
@@ -13,18 +15,10 @@ FORECAST_URL = "https://www.jma.go.jp/bosai/forecast/data/forecast/{}.json"
 BACKGROUND = ft.Colors.BLUE_GREY_50
 COLOR_SCHEME = ft.Colors.TEAL
 FONT_COLOR = ft.Colors.BLACK_87
+SUB_FONT_COLOR = ft.Colors.GREY_700 
 BORDER_COLOR = ft.Colors.GREY_300
 HEADER_BG = ft.Colors.WHITE
 SURFACE = ft.Colors.WHITE
-
-def fetch_json(url):
-    """URLからJSONを取得する。失敗したらNoneを返す。"""
-    try:
-        response = requests.get(url, timeout=10)
-        response.raise_for_status()  # 404などのときは例外にする
-        return response.json()
-    except (requests.RequestException, ValueError):
-        return None
 
 # 天気コード → アイコン・天気名 の対応表（気象庁の予報ページと同じもの）
 with open(Path(__file__).parent / "assets" / "weather_codes.json", encoding="utf-8") as f:
@@ -39,10 +33,69 @@ RELIABILITY_TEXT = {
     "C": "C（確度がやや低い）",
 }
 
-def build_day_card(day, weather_code, temp_min, temp_max, pop, reliability):
+# ===== データ：取得と取り出し =====
+
+def fetch_json(url):
+    """URLからJSONを取得する。失敗したらNoneを返す。"""
+    try:
+        response = requests.get(url, timeout=10)
+        response.raise_for_status()  # 404などのときは例外にする
+        return response.json()
+    except (requests.RequestException, ValueError):
+        return None
+
+def parse_report(forecast):
+    """予報の JSON から、発表時刻と発表した気象台を取り出す"""
+    return {
+        "time": datetime.fromisoformat(forecast[0]["reportDatetime"]),
+        "office": forecast[0]["publishingOffice"],
+    }
+
+def parse_week(forecast):
+    """週間予報（forecast[1]）から、7日分の天気・気温・降水確率を取り出す"""
+    week = forecast[1]["timeSeries"]
+    weather = week[0]["areas"][0]  # 天気コード・降水確率・信頼度
+    temps = week[1]["areas"][0]    # 最低・最高気温
+    days = []
+    for i, date in enumerate(week[0]["timeDefines"]):
+        days.append(
+            {
+                "date": date,
+                "weather_code": weather["weatherCodes"][i],
+                "temp_min": temps["tempsMin"][i],
+                "temp_max": temps["tempsMax"][i],
+                "pop": weather["pops"][i],
+                "reliability": weather["reliabilities"][i],
+            }
+        )
+    return days
+
+def parse_detail(forecast):
+    """3日間の予報（forecast[0]）から、地域名と日ごとの天気の文章・風・波を取り出す"""
+    series = forecast[0]["timeSeries"][0]
+    area = series["areas"][0]
+    days = []
+    for i, date in enumerate(series["timeDefines"]):
+        days.append(
+            {
+                "date": date,
+                "weather": area["weathers"][i],
+                "wind": area["winds"][i],
+                "wave": area["waves"][i] if "waves" in area else None,  # 海のない県には波の予報がない
+            }
+        )
+    return {"area_name": area["area"]["name"], "days": days}
+
+# ===== 表示：画面の部品を作る =====
+
+def format_date(iso_text):
+    """ISO形式の日時（2026-12-16T00:00:00+09:00）を「12/16（水）」にする"""
+    date = datetime.fromisoformat(iso_text)
+    return f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）"
+
+def build_day_card(day):
     """1日分の予報を Card にする"""
-    date = datetime.fromisoformat(day)
-    info = WEATHER_CODES.get(weather_code)
+    info = WEATHER_CODES.get(day["weather_code"])
     if info is None:  # 対応表にないコード（念のため）
         icon = ft.Icon(ft.Icons.HELP_OUTLINE, size=56)
         weather_text = "不明"
@@ -54,18 +107,18 @@ def build_day_card(day, weather_code, temp_min, temp_max, pop, reliability):
         content=ft.Container(
             ft.Column(
                 [
-                    ft.Text(f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）", size=14, weight=ft.FontWeight.BOLD),
+                    ft.Text(format_date(day["date"]), size=14, weight=ft.FontWeight.BOLD),
                     icon,
                     ft.Text(weather_text, size=13),
                     ft.Row(
                         [
-                            ft.Text(f"{temp_min or '--'}℃", color=ft.Colors.BLUE),
+                            ft.Text(f"{day['temp_min'] or '--'}℃", color=ft.Colors.BLUE),
                             ft.Text("/"),
-                            ft.Text(f"{temp_max or '--'}℃", color=ft.Colors.RED),
+                            ft.Text(f"{day['temp_max'] or '--'}℃", color=ft.Colors.RED),
                         ],
                         alignment=ft.MainAxisAlignment.CENTER,
                     ),
-                    ft.Text(f"降水確率 {pop or '--'}%", size=12, color=ft.Colors.GREY_700),
+                    ft.Text(f"降水確率 {day['pop'] or '--'}%", size=12, color=SUB_FONT_COLOR),
                 ],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 spacing=6,
@@ -75,43 +128,25 @@ def build_day_card(day, weather_code, temp_min, temp_max, pop, reliability):
         col={"xs": 6, "sm": 4, "lg": 3},  # 画面幅で1行に並ぶ枚数が変わる
         # マウスを乗せると説明が出る（近い日は信頼度が発表されないので --）
         tooltip=(
-            f"信頼度：{RELIABILITY_TEXT.get(reliability, '--')}\n"
+            f"信頼度：{RELIABILITY_TEXT.get(day['reliability'], '--')}\n"
             "降水確率：1mm以上の雨か雪が降る確率"
         ),
     )
 
-def build_week_cards(forecast):
-    """週間予報（forecast[1]）から7日分のカードを ResponsiveRow に並べる"""
-    week = forecast[1]["timeSeries"]
-    days = week[0]["timeDefines"]
-    weather = week[0]["areas"][0]  # 天気コード・降水確率
-    temps = week[1]["areas"][0]    # 最低・最高気温
-    cards = []
-    for i, day in enumerate(days):
-        cards.append(
-            build_day_card(
-                day,
-                weather["weatherCodes"][i],
-                temps["tempsMin"][i],
-                temps["tempsMax"][i],
-                weather["pops"][i],
-                weather["reliabilities"][i],
-            )
-        )
+def build_week_cards(week):
+    """7日分の予報（parse_week の結果）をカードにして ResponsiveRow に並べる"""
+    cards = [build_day_card(day) for day in week]
     return ft.ResponsiveRow(cards, spacing=12, run_spacing=12)
 
-def build_detail(forecast):
-    """3日間の予報（forecast[0]）から、天気の文章・風・波を日ごとに並べる"""
-    series = forecast[0]["timeSeries"][0]
-    area = series["areas"][0]
-    rows = [ft.Text(f"今日から3日間の詳細（{area['area']['name']}）", size=16, color=FONT_COLOR, weight=ft.FontWeight.BOLD)]
-    for i, day in enumerate(series["timeDefines"]):
-        date = datetime.fromisoformat(day)
-        rows.append(ft.Text(f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）", size=14, color=FONT_COLOR, weight=ft.FontWeight.BOLD))
-        rows.append(ft.Text(f"天気：{area['weathers'][i]}", size=13, color=ft.Colors.GREY_700 ))
-        rows.append(ft.Text(f"風：{area['winds'][i]}", size=13, color=ft.Colors.GREY_700))
-        if "waves" in area:  # 海のない県には波の予報がない
-            rows.append(ft.Text(f"波：{area['waves'][i]}", size=13, color=ft.Colors.GREY_700))
+def build_detail(detail):
+    """3日間の詳細（parse_detail の結果）を、日ごとに文字で並べる"""
+    rows = [ft.Text(f"今日から3日間の詳細（{detail['area_name']}）", size=16, color=FONT_COLOR, weight=ft.FontWeight.BOLD)]
+    for day in detail["days"]:
+        rows.append(ft.Text(format_date(day["date"]), size=14, color=FONT_COLOR, weight=ft.FontWeight.BOLD))
+        rows.append(ft.Text(f"天気：{day['weather']}", size=13, color=SUB_FONT_COLOR))
+        rows.append(ft.Text(f"風：{day['wind']}", size=13, color=SUB_FONT_COLOR))
+        if day["wave"] is not None:
+            rows.append(ft.Text(f"波：{day['wave']}", size=13, color=SUB_FONT_COLOR))
     return ft.Column(rows, spacing=4)
 
 def build_region_list(area_data, on_selsect):# eへ
@@ -139,6 +174,8 @@ def build_region_list(area_data, on_selsect):# eへ
             )
         )
     return region_tiles
+
+# ===== アプリ：画面の組み立てと、押したときの動き =====
 
 def main(page: ft.Page): 
     page.title = "週間天気予報"
@@ -194,10 +231,13 @@ def main(page: ft.Page):
             show_error(f"{office_name}の予報を取得できませんでした")
 
         else:
-            report_time = datetime.fromisoformat(forecast[0]["reportDatetime"])
+            # データを取り出してから、画面の部品を作る
+            report = parse_report(forecast)
+            week = parse_week(forecast)
+            detail = parse_detail(forecast)
 
             # タブで切り替える中身（0：週間予報、1：3日間の詳細）
-            panels = [build_week_cards(forecast), build_detail(forecast)]
+            panels = [build_week_cards(week), build_detail(detail)]
             tab_panel = ft.Container(panels[0], padding=ft.Padding.only(top=12))
 
             def switch_tab(e):
@@ -208,9 +248,9 @@ def main(page: ft.Page):
             forecast_view.controls = [
                 ft.Text(f"{office_name}の天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD),
                 ft.Text(
-                    f"{report_time:%Y年%m月%d日 %H時} {forecast[0]['publishingOffice']} 発表",
+                    f"{report['time']:%Y年%m月%d日 %H時} {report['office']} 発表",
                     size=12,
-                    color=ft.Colors.GREY_700,
+                    color=SUB_FONT_COLOR,
                 ),
                 ft.Tabs(
                     length=2,
