@@ -149,7 +149,7 @@ def main(page: ft.Page):
             return
         show_forecast()
 
-    reload_button = ft.Button("再読み込み", icon=ft.Icons.REFRESH, on_click=reload_forecast)
+    # reload_button = ft.Button("再読み込み", icon=ft.Icons.REFRESH, on_click=reload_forecast)
 
     def show_forecast():
         """選ばれている府県の予報を取得して、メイン領域に表示する"""
@@ -164,6 +164,16 @@ def main(page: ft.Page):
             ]
         else:
             report_time = datetime.fromisoformat(forecast[0]["reportDatetime"])
+
+            # タブで切り替える中身（0：週間予報、1：3日間の詳細）
+            panels = [build_week_cards(forecast), build_detail(forecast)]
+            tab_panel = ft.Container(panels[0], padding=ft.Padding.only(top=12))
+
+            def switch_tab(e):
+                """タブが押されたとき：下に出す中身を入れ替える"""
+                tab_panel.content = panels[int(e.data)]
+                page.update()
+
             forecast_view.controls = [
                 ft.Text(f"{office_name}の天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD),
                 ft.Text(
@@ -171,9 +181,18 @@ def main(page: ft.Page):
                     size=12,
                     color=ft.Colors.GREY_700,
                 ),
-                build_week_cards(forecast),
-                ft.Divider(),
-                build_detail(forecast),
+                ft.Tabs(
+                    length=2,
+                    selected_index=0,
+                    on_change=switch_tab,
+                    content=ft.TabBar(
+                        tabs=[
+                            ft.Tab(label="週間予報", icon=ft.Icons.CALENDAR_MONTH),
+                            ft.Tab(label="今日から3日間の詳細", icon=ft.Icons.ARTICLE),
+                        ],
+                    ),
+                ),
+                tab_panel,
             ]
         page.update()
 
