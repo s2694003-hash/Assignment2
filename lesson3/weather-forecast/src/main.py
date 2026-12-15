@@ -1,8 +1,11 @@
+from datetime import datetime
+
 import flet as ft
 import requests
 
 # 気象庁API
 AREA_URL = "https://www.jma.go.jp/bosai/common/const/area.json"
+FORECAST_URL = "https://www.jma.go.jp/bosai/forecast/data/forecast/{}.json"
 
 # アプリの配色設定
 BACKGROUND = ft.Colors.BLUE_GREY_50
@@ -21,7 +24,7 @@ def fetch_json(url):
     except (requests.RequestException, ValueError):
         return None
 
-def build_region_list(area_data):
+def build_region_list(area_data, on_selsect):# eへ
     """地方ごとの ExpansionTile の中に、府県の ListTile を並べる"""
     region_tiles = []
     for center_code, center in area_data["centers"].items():
@@ -33,6 +36,8 @@ def build_region_list(area_data):
                     title=ft.Text(office["name"], size=14),
                     subtitle=ft.Text(office_code, size=11),
                     dense=True,
+                    data=office_code,
+                    on_click=on_selsect# 作って置く
                 )
             )
         region_tiles.append(
@@ -55,6 +60,40 @@ def main(page: ft.Page):
     page.bgcolor = BACKGROUND
     page.theme = ft.Theme(color_scheme_seed=COLOR_SCHEME, use_material3=True)
 
+    # 予報を表示する場所（メイン領域の中身）
+    forecast_view = ft.Column(
+        [ft.Text("左のリストから地域を選んでください", color=FONT_COLOR)]
+    )
+    selected = {"tile": None}  # いま選ばれている ListTile
+
+    def select_office(e):# on_click 
+        """府県の ListTile が押されたとき：強調して、その府県の予報を取得する"""
+        tile = e.control
+        if selected["tile"] is not None:
+            selected["tile"].selected = False
+        tile.selected = True
+        selected["tile"] = tile
+
+        office_code = tile.data
+        office_name = tile.title.value
+        forecast = fetch_json(FORECAST_URL.format(office_code))
+
+        if forecast is None:
+            forecast_view.controls = [
+                ft.Text(f"{office_name}の予報を取得できませんでした", color=ft.Colors.RED)
+            ]
+        else:
+            report_time = datetime.fromisoformat(forecast[0]["reportDatetime"])
+            forecast_view.controls = [
+                ft.Text(f"{office_name}の天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD),
+                ft.Text(
+                    f"{report_time:%Y年%m月%d日 %H時} {forecast[0]['publishingOffice']} 発表",
+                    size=12,
+                    color=ft.Colors.GREY_700,
+                ),
+            ]
+        page.update()
+
     # 地域リストを取得（centers：地方、offices：府県）
     area_data = fetch_json(AREA_URL)
     if area_data is None:
@@ -63,7 +102,7 @@ def main(page: ft.Page):
 
     else:
         print(f"地方：{len(area_data['centers'])}件、府県：{len(area_data['offices'])}件")
-        region_list = build_region_list(area_data)
+        region_list = build_region_list(area_data, select_office)
 
 
     header = ft.Container(
@@ -106,7 +145,7 @@ def main(page: ft.Page):
     )
 
     main_section = ft.Container(
-        ft.Column([]),
+        forecast_view,
         padding=16,
     )
 
