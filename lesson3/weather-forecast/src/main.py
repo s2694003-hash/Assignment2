@@ -1,4 +1,8 @@
 import flet as ft
+import requests
+
+# 気象庁API
+AREA_URL = "https://www.jma.go.jp/bosai/common/const/area.json"
 
 # アプリの配色設定
 BACKGROUND = ft.Colors.BLUE_GREY_50
@@ -7,6 +11,15 @@ FONT_COLOR = ft.Colors.BLACK_87
 BORDER_COLOR = ft.Colors.GREY_300
 HEADER_BG = ft.Colors.WHITE
 SURFACE = ft.Colors.WHITE
+
+def fetch_json(url):
+    """URLからJSONを取得する。失敗したらNoneを返す。"""
+    try:
+        response = requests.get(url, timeout=10)
+        response.raise_for_status()  # 404などのときは例外にする
+        return response.json()
+    except (requests.RequestException, ValueError):
+        return None
 
 def main(page: ft.Page): 
     page.title = "週間天気予報"
@@ -18,6 +31,12 @@ def main(page: ft.Page):
     page.bgcolor = BACKGROUND
     page.theme = ft.Theme(color_scheme_seed=COLOR_SCHEME, use_material3=True)
 
+    # 地域リストを取得（centers：地方、offices：府県）
+    area_data = fetch_json(AREA_URL)
+    if area_data is None:
+        print("地域リストを取得できませんでした")
+    else:
+        print(f"地方：{len(area_data['centers'])}件、府県：{len(area_data['offices'])}件")
 
     header = ft.Container(
         bgcolor=HEADER_BG,
