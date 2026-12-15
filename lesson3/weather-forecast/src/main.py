@@ -5,6 +5,8 @@ from pathlib import Path
 import flet as ft
 import requests
 
+# ===== 設定（URL・色・対応表） =====
+
 # 気象庁API
 AREA_URL = "https://www.jma.go.jp/bosai/common/const/area.json"
 FORECAST_URL = "https://www.jma.go.jp/bosai/forecast/data/forecast/{}.json"
@@ -13,18 +15,10 @@ FORECAST_URL = "https://www.jma.go.jp/bosai/forecast/data/forecast/{}.json"
 BACKGROUND = ft.Colors.BLUE_GREY_50
 COLOR_SCHEME = ft.Colors.TEAL
 FONT_COLOR = ft.Colors.BLACK_87
+SUB_FONT_COLOR = ft.Colors.GREY_700 
 BORDER_COLOR = ft.Colors.GREY_300
 HEADER_BG = ft.Colors.WHITE
 SURFACE = ft.Colors.WHITE
-
-def fetch_json(url):
-    """URLからJSONを取得する。失敗したらNoneを返す。"""
-    try:
-        response = requests.get(url, timeout=10)
-        response.raise_for_status()  # 404などのときは例外にする
-        return response.json()
-    except (requests.RequestException, ValueError):
-        return None
 
 # 天気コード → アイコン・天気名 の対応表（気象庁の予報ページと同じもの）
 with open(Path(__file__).parent / "assets" / "weather_codes.json", encoding="utf-8") as f:
@@ -38,6 +32,24 @@ RELIABILITY_TEXT = {
     "B": "B（確度がやや高い）",
     "C": "C（確度がやや低い）",
 }
+
+# ===== データ：取得と取り出し =====
+
+def fetch_json(url):
+    """URLからJSONを取得する。失敗したらNoneを返す。"""
+    try:
+        response = requests.get(url, timeout=10)
+        response.raise_for_status()  # 404などのときは例外にする
+        return response.json()
+    except (requests.RequestException, ValueError):
+        return None
+
+# ===== 表示：画面の部品を作る =====
+
+def format_date(iso_text):
+    """ISO形式の日時（2026-12-16T00:00:00+09:00）を「12/16（水）」にする"""
+    date = datetime.fromisoformat(iso_text)
+    return f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）"
 
 def build_day_card(day, weather_code, temp_min, temp_max, pop, reliability):
     """1日分の予報を Card にする"""
@@ -54,7 +66,7 @@ def build_day_card(day, weather_code, temp_min, temp_max, pop, reliability):
         content=ft.Container(
             ft.Column(
                 [
-                    ft.Text(f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）", size=14, weight=ft.FontWeight.BOLD),
+                    ft.Text(format_date(day), size=14, weight=ft.FontWeight.BOLD),
                     icon,
                     ft.Text(weather_text, size=13),
                     ft.Row(
@@ -65,7 +77,7 @@ def build_day_card(day, weather_code, temp_min, temp_max, pop, reliability):
                         ],
                         alignment=ft.MainAxisAlignment.CENTER,
                     ),
-                    ft.Text(f"降水確率 {pop or '--'}%", size=12, color=ft.Colors.GREY_700),
+                    ft.Text(f"降水確率 {pop or '--'}%", size=12, color=SUB_FONT_COLOR),
                 ],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 spacing=6,
@@ -106,12 +118,11 @@ def build_detail(forecast):
     area = series["areas"][0]
     rows = [ft.Text(f"今日から3日間の詳細（{area['area']['name']}）", size=16, color=FONT_COLOR, weight=ft.FontWeight.BOLD)]
     for i, day in enumerate(series["timeDefines"]):
-        date = datetime.fromisoformat(day)
-        rows.append(ft.Text(f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）", size=14, color=FONT_COLOR, weight=ft.FontWeight.BOLD))
-        rows.append(ft.Text(f"天気：{area['weathers'][i]}", size=13, color=ft.Colors.GREY_700 ))
-        rows.append(ft.Text(f"風：{area['winds'][i]}", size=13, color=ft.Colors.GREY_700))
+        rows.append(ft.Text(format_date(day), size=14, color=FONT_COLOR, weight=ft.FontWeight.BOLD))
+        rows.append(ft.Text(f"天気：{area['weathers'][i]}", size=13, color=SUB_FONT_COLOR))
+        rows.append(ft.Text(f"風：{area['winds'][i]}", size=13, color=SUB_FONT_COLOR))
         if "waves" in area:  # 海のない県には波の予報がない
-            rows.append(ft.Text(f"波：{area['waves'][i]}", size=13, color=ft.Colors.GREY_700))
+            rows.append(ft.Text(f"波：{area['waves'][i]}", size=13, color=SUB_FONT_COLOR))
     return ft.Column(rows, spacing=4)
 
 def build_region_list(area_data, on_selsect):# eへ
@@ -139,6 +150,8 @@ def build_region_list(area_data, on_selsect):# eへ
             )
         )
     return region_tiles
+
+# ===== アプリ：画面の組み立てと、押したときの動き =====
 
 def main(page: ft.Page): 
     page.title = "週間天気予報"
@@ -210,7 +223,7 @@ def main(page: ft.Page):
                 ft.Text(
                     f"{report_time:%Y年%m月%d日 %H時} {forecast[0]['publishingOffice']} 発表",
                     size=12,
-                    color=ft.Colors.GREY_700,
+                    color=SUB_FONT_COLOR,
                 ),
                 ft.Tabs(
                     length=2,
