@@ -143,21 +143,23 @@ def main(page: ft.Page):
     )
     selected = {"tile": None}  # いま選ばれている ListTile
 
-    def select_office(e):# on_click 
-        """府県の ListTile が押されたとき：強調して、その府県の予報を取得する"""
-        tile = e.control
-        if selected["tile"] is not None:
-            selected["tile"].selected = False
-        tile.selected = True
-        selected["tile"] = tile
+    def reload_forecast(e):
+        """再読み込みボタンが押されたとき：同じ府県の予報を取り直す"""
+        show_forecast()
 
+    reload_button = ft.Button("再読み込み", icon=ft.Icons.REFRESH, on_click=reload_forecast)
+
+    def show_forecast():
+        """選ばれている府県の予報を取得して、メイン領域に表示する"""
+        tile = selected["tile"]
         office_code = tile.data
         office_name = tile.title.value
         forecast = fetch_json(FORECAST_URL.format(office_code))
 
         if forecast is None:
             forecast_view.controls = [
-                ft.Text(f"{office_name}の予報を取得できませんでした", color=ft.Colors.RED)
+                ft.Text(f"{office_name}の予報を取得できませんでした", color=ft.Colors.RED),
+                reload_button,
             ]
         else:
             report_time = datetime.fromisoformat(forecast[0]["reportDatetime"])
@@ -168,12 +170,23 @@ def main(page: ft.Page):
                     size=12,
                     color=ft.Colors.GREY_700,
                 ),
+                reload_button,
                 build_week_cards(forecast),
                 ft.Divider(),
                 build_detail(forecast),
             ]
         page.update()
 
+    def select_office(e):# on_click 
+        """府県の ListTile が押されたとき：強調して、その府県の予報を表示する"""
+        tile = e.control
+        if selected["tile"] is not None:
+            selected["tile"].selected = False
+        tile.selected = True
+        selected["tile"] = tile
+        show_forecast()
+
+        
     # 地域リストを取得（centers：地方、offices：府県）
     area_data = fetch_json(AREA_URL)
     if area_data is None:
