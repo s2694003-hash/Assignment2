@@ -1,0 +1,19 @@
+[project]
+name = "assignment2"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "s2694003", email = "s2694003@stu.musashino-u.ac.jp" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "flet>=1.1.4",
+]
+
+[project.scripts]
+assignment2 = "assignment2:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
