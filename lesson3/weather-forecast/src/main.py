@@ -32,7 +32,14 @@ with open(Path(__file__).parent / "assets" / "weather_codes.json", encoding="utf
 
 WEEKDAYS = "月火水木金土日"
 
-def build_day_card(day, weather_code, temp_min, temp_max, pop):
+# 週間予報の信頼度（気象庁の説明）
+RELIABILITY_TEXT = {
+    "A": "A（確度が高い）",
+    "B": "B（確度がやや高い）",
+    "C": "C（確度がやや低い）",
+}
+
+def build_day_card(day, weather_code, temp_min, temp_max, pop, reliability):
     """1日分の予報を Card にする"""
     date = datetime.fromisoformat(day)
     info = WEATHER_CODES.get(weather_code)
@@ -66,6 +73,11 @@ def build_day_card(day, weather_code, temp_min, temp_max, pop):
             padding=12,
         ),
         col={"xs": 6, "sm": 4, "lg": 3},  # 画面幅で1行に並ぶ枚数が変わる
+        # マウスを乗せると説明が出る（近い日は信頼度が発表されないので --）
+        tooltip=(
+            f"信頼度：{RELIABILITY_TEXT.get(reliability, '--')}\n"
+            "降水確率：1mm以上の雨か雪が降る確率"
+        ),
     )
 
 def build_week_cards(forecast):
@@ -83,6 +95,7 @@ def build_week_cards(forecast):
                 temps["tempsMin"][i],
                 temps["tempsMax"][i],
                 weather["pops"][i],
+                weather["reliabilities"][i],
             )
         )
     return ft.ResponsiveRow(cards, spacing=12, run_spacing=12)
@@ -151,17 +164,35 @@ def main(page: ft.Page):
 
     # reload_button = ft.Button("再読み込み", icon=ft.Icons.REFRESH, on_click=reload_forecast)
 
+    def show_error(message):
+        """画面の下に SnackBar でエラーを知らせる"""
+        page.show_dialog(ft.SnackBar(ft.Text(message)))
+
     def show_forecast():
         """選ばれている府県の予報を取得して、メイン領域に表示する"""
         tile = selected["tile"]
         office_code = tile.data
         office_name = tile.title.value
+
+        # 取得が終わるまで、読み込み中の表示を出しておく
+        forecast_view.controls = [
+            ft.Row(
+                [
+                    ft.ProgressRing(width=24, height=24),
+                    ft.Text(f"{office_name}の予報を読み込み中…", color=FONT_COLOR),
+                ]
+            )
+        ]
+        page.update()
+
         forecast = fetch_json(FORECAST_URL.format(office_code))
 
         if forecast is None:
             forecast_view.controls = [
                 ft.Text(f"{office_name}の予報を取得できませんでした", color=ft.Colors.RED),
             ]
+            show_error(f"{office_name}の予報を取得できませんでした")
+
         else:
             report_time = datetime.fromisoformat(forecast[0]["reportDatetime"])
 
@@ -312,6 +343,8 @@ def main(page: ft.Page):
             spacing=0,
         )
     )
+    if area_data is None:
+        show_error("地域リストを取得できませんでした。通信状態を確認して、アプリを起動し直してください。")
 
 
 if __name__ == "__main__":
