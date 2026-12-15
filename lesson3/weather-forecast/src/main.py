@@ -91,14 +91,14 @@ def build_detail(forecast):
     """3日間の予報（forecast[0]）から、天気の文章・風・波を日ごとに並べる"""
     series = forecast[0]["timeSeries"][0]
     area = series["areas"][0]
-    rows = [ft.Text(f"今日から3日間の詳細（{area['area']['name']}）", size=16, weight=ft.FontWeight.BOLD)]
+    rows = [ft.Text(f"今日から3日間の詳細（{area['area']['name']}）", size=16, color=FONT_COLOR, weight=ft.FontWeight.BOLD)]
     for i, day in enumerate(series["timeDefines"]):
         date = datetime.fromisoformat(day)
-        rows.append(ft.Text(f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）", size=14, weight=ft.FontWeight.BOLD))
-        rows.append(ft.Text(f"天気：{area['weathers'][i]}", size=13))
-        rows.append(ft.Text(f"風：{area['winds'][i]}", size=13))
+        rows.append(ft.Text(f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）", size=14, color=FONT_COLOR, weight=ft.FontWeight.BOLD))
+        rows.append(ft.Text(f"天気：{area['weathers'][i]}", size=13, color=ft.Colors.GREY_700 ))
+        rows.append(ft.Text(f"風：{area['winds'][i]}", size=13, color=ft.Colors.GREY_700))
         if "waves" in area:  # 海のない県には波の予報がない
-            rows.append(ft.Text(f"波：{area['waves'][i]}", size=13))
+            rows.append(ft.Text(f"波：{area['waves'][i]}", size=13, color=ft.Colors.GREY_700))
     return ft.Column(rows, spacing=4)
 
 def build_region_list(area_data, on_selsect):# eへ
