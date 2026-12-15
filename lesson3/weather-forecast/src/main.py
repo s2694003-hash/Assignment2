@@ -1,4 +1,6 @@
+import json
 from datetime import datetime
+from pathlib import Path
 
 import flet as ft
 import requests
@@ -23,6 +25,67 @@ def fetch_json(url):
         return response.json()
     except (requests.RequestException, ValueError):
         return None
+
+# 天気コード → アイコン・天気名 の対応表（気象庁の予報ページと同じもの）
+with open(Path(__file__).parent / "assets" / "weather_codes.json", encoding="utf-8") as f:
+    WEATHER_CODES = json.load(f)
+
+WEEKDAYS = "月火水木金土日"
+
+def build_day_card(day, weather_code, temp_min, temp_max, pop):
+    """1日分の予報を Card にする"""
+    date = datetime.fromisoformat(day)
+    info = WEATHER_CODES.get(weather_code)
+    if info is None:  # 対応表にないコード（念のため）
+        icon = ft.Icon(ft.Icons.HELP_OUTLINE, size=56)
+        weather_text = "不明"
+    else:
+        icon = ft.Image(src=f"weather/{info['icon']}", width=56, height=56)
+        weather_text = info["text"]
+
+    return ft.Card(
+        content=ft.Container(
+            ft.Column(
+                [
+                    ft.Text(f"{date.month}/{date.day}（{WEEKDAYS[date.weekday()]}）", size=14, weight=ft.FontWeight.BOLD),
+                    icon,
+                    ft.Text(weather_text, size=13),
+                    ft.Row(
+                        [
+                            ft.Text(f"{temp_min or '--'}℃", color=ft.Colors.BLUE),
+                            ft.Text("/"),
+                            ft.Text(f"{temp_max or '--'}℃", color=ft.Colors.RED),
+                        ],
+                        alignment=ft.MainAxisAlignment.CENTER,
+                    ),
+                    ft.Text(f"降水確率 {pop or '--'}%", size=12, color=ft.Colors.GREY_700),
+                ],
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                spacing=6,
+            ),
+            padding=12,
+        ),
+        col={"xs": 6, "sm": 4, "lg": 3},  # 画面幅で1行に並ぶ枚数が変わる
+    )
+
+def build_week_cards(forecast):
+    """週間予報（forecast[1]）から7日分のカードを ResponsiveRow に並べる"""
+    week = forecast[1]["timeSeries"]
+    days = week[0]["timeDefines"]
+    weather = week[0]["areas"][0]  # 天気コード・降水確率
+    temps = week[1]["areas"][0]    # 最低・最高気温
+    cards = []
+    for i, day in enumerate(days):
+        cards.append(
+            build_day_card(
+                day,
+                weather["weatherCodes"][i],
+                temps["tempsMin"][i],
+                temps["tempsMax"][i],
+                weather["pops"][i],
+            )
+        )
+    return ft.ResponsiveRow(cards, spacing=12, run_spacing=12)
 
 def build_region_list(area_data, on_selsect):# eへ
     """地方ごとの ExpansionTile の中に、府県の ListTile を並べる"""
@@ -91,6 +154,7 @@ def main(page: ft.Page):
                     size=12,
                     color=ft.Colors.GREY_700,
                 ),
+                build_week_cards(forecast),
             ]
         page.update()
 
