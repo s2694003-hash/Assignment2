@@ -144,7 +144,9 @@ def main(page: ft.Page):
     selected = {"tile": None}  # いま選ばれている ListTile
 
     def reload_forecast(e):
-        """再読み込みボタンが押されたとき：同じ府県の予報を取り直す"""
+        """メニューの「再読み込み」が押されたとき：同じ府県の予報を取り直す"""
+        if selected["tile"] is None:  # まだ地域を選んでいないときは何もしない
+            return
         show_forecast()
 
     reload_button = ft.Button("再読み込み", icon=ft.Icons.REFRESH, on_click=reload_forecast)
@@ -159,7 +161,6 @@ def main(page: ft.Page):
         if forecast is None:
             forecast_view.controls = [
                 ft.Text(f"{office_name}の予報を取得できませんでした", color=ft.Colors.RED),
-                reload_button,
             ]
         else:
             report_time = datetime.fromisoformat(forecast[0]["reportDatetime"])
@@ -170,7 +171,6 @@ def main(page: ft.Page):
                     size=12,
                     color=ft.Colors.GREY_700,
                 ),
-                reload_button,
                 build_week_cards(forecast),
                 ft.Divider(),
                 build_detail(forecast),
@@ -197,26 +197,48 @@ def main(page: ft.Page):
         print(f"地方：{len(area_data['centers'])}件、府県：{len(area_data['offices'])}件")
         region_list = build_region_list(area_data, select_office)
 
-
-    header = ft.Container(
+    # ヘッダー（AppBar）：右上のメニューに「再読み込み」
+    page.appbar = ft.AppBar(
+        leading=ft.Container(
+            ft.Icon(ft.CupertinoIcons.SUN_HAZE_FILL, size=24),
+            padding=8,
+            margin=8,
+            border_radius=8,
+            bgcolor=COLOR_SCHEME,
+        ),
+        title=ft.Text("週間天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD),
         bgcolor=HEADER_BG,
-        padding=ft.Padding.symmetric(vertical=12, horizontal=24),
-        border=ft.Border.only(bottom=ft.BorderSide(1, BORDER_COLOR)),
-        content=ft.Row(
-            [
-                ft.Container(
-                    ft.Icon(ft.CupertinoIcons.SUN_HAZE_FILL, size=24),
-                    padding=8,
-                    border_radius=8,
-                    bgcolor=COLOR_SCHEME,
-                ),
-                ft.Container(
-                    ft.Text("週間天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD, expand=True),
+        actions=[
+            ft.PopupMenuButton(
+                items=[
+                    ft.PopupMenuItem(
+                        content="再読み込み",
+                        icon=ft.Icons.REFRESH,
+                        on_click=reload_forecast,
                     ),
-            ]
-        )
-
+                ],
+            ),
+        ],
     )
+    # header = ft.Container(
+    #     bgcolor=HEADER_BG,
+    #     padding=ft.Padding.symmetric(vertical=12, horizontal=24),
+    #     border=ft.Border.only(bottom=ft.BorderSide(1, BORDER_COLOR)),
+    #     content=ft.Row(
+    #         [
+    #             ft.Container(
+    #                 ft.Icon(ft.CupertinoIcons.SUN_HAZE_FILL, size=24),
+    #                 padding=8,
+    #                 border_radius=8,
+    #                 bgcolor=COLOR_SCHEME,
+    #             ),
+    #             ft.Container(
+    #                 ft.Text("週間天気予報", size=20, color=FONT_COLOR, weight=ft.FontWeight.BOLD, expand=True),
+    #                 ),
+    #         ]
+    #     )
+
+    # )
 
     sidebar = ft.Container(
         ft.Column(
@@ -257,7 +279,7 @@ def main(page: ft.Page):
     page.add(
         ft.Column(
             [
-                header,
+                # header,
                 ft.Container(
                     ft.Column(
                         [content],
