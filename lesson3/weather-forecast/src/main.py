@@ -21,6 +21,30 @@ def fetch_json(url):
     except (requests.RequestException, ValueError):
         return None
 
+def build_region_list(area_data):
+    """地方ごとの ExpansionTile の中に、府県の ListTile を並べる"""
+    region_tiles = []
+    for center_code, center in area_data["centers"].items():
+        office_tiles = []
+        for office_code in center["children"]:
+            office = area_data["offices"][office_code]
+            office_tiles.append(
+                ft.ListTile(
+                    title=ft.Text(office["name"], size=14),
+                    subtitle=ft.Text(office_code, size=11),
+                    dense=True,
+                )
+            )
+        region_tiles.append(
+            ft.ExpansionTile(
+                title=ft.Text(center["name"], size=14, weight=ft.FontWeight.BOLD),
+                subtitle=ft.Text(center_code, size=11),
+                controls=office_tiles,
+                dense=True,
+            )
+        )
+    return region_tiles
+
 def main(page: ft.Page): 
     page.title = "週間天気予報"
     page.window.width = 1240
@@ -35,8 +59,12 @@ def main(page: ft.Page):
     area_data = fetch_json(AREA_URL)
     if area_data is None:
         print("地域リストを取得できませんでした")
+        region_list = [ft.Text("地域リストを取得できませんでした", color=ft.Colors.RED)]
+
     else:
         print(f"地方：{len(area_data['centers'])}件、府県：{len(area_data['offices'])}件")
+        region_list = build_region_list(area_data)
+
 
     header = ft.Container(
         bgcolor=HEADER_BG,
@@ -62,12 +90,13 @@ def main(page: ft.Page):
         ft.Column(
             [
                 ft.Container(ft.Text("地域を選択", size=18, color=FONT_COLOR, weight=ft.FontWeight.BOLD)),
-                ft.Dropdown(
-                    label="地方",
-                    value="hogehoge",
-                    dense=True,
-                    text_size=12,
-                )
+                *region_list,
+                # ft.Dropdown(
+                #     label="地方",
+                #     value="hogehoge",
+                #     dense=True,
+                #     text_size=12,
+                # )
             ]
         ),
         padding=16,
